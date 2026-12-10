@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Найди Ваню</title>
+<meta name="claude:search" content="Игра-поиск для вечеринки: по дому развешаны фотографии, гость отмечает в телефоне каждую найденную, вводя секретное слово с фото, и карточка переворачивается. Сверху счётчик найденных и имя игрока, в конце большой экран с результатом для сравнения. Яркие карточки-полароиды на тёмном фоне с розовым и жёлтым.">
+<style>
+/* VOICE: весёлая вечеринка, коротко, крупно, для пальца
+   IDEA: стопка полароидов, которые переворачиваешь, когда нашёл
+   PICTURE: сетка карточек с фото — это и есть игра
+   COLOUR and TYPE: тёмная слива, розовый #ff4f9a, жёлтый #ffd400; Rubik 800 + Rubik
+   LAYOUT: шапка с именем и счётчиком, сетка 3–6 колонок, экран итога поверх */
+:root{color-scheme:light dark;--bg:light-dark(#fff4f8,#1a1220);--card:light-dark(#ffffff,#2a1f32);--ink:light-dark(#1d1424,#fbf2f7);--mut:light-dark(#7a6a80,#b9a8c2);--pk:#ff4f9a;--yl:#ffd400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Rubik",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px max(4vw,14px);display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--pk)}
+h1{font:800 clamp(24px,5vw,40px)/1.05 "Rubik",sans-serif;margin:0;flex:1 1 auto}
+h1 span{color:var(--pk)}
+.score{font:800 clamp(26px,6vw,44px)/1 "Rubik",sans-serif;background:var(--yl);color:#1d1424;padding:6px 14px;border-radius:14px;white-space:nowrap}
+.score small{font-size:.5em;font-weight:600}
+.who{display:flex;gap:8px;align-items:center;width:100%;font-size:15px;color:var(--mut)}
+.who input{flex:1;min-height:44px;font:600 16px "Rubik",sans-serif;padding:0 12px;border-radius:12px;border:2px solid var(--pk);background:var(--card);color:var(--ink)}
+.bar{height:8px;background:color-mix(in srgb,var(--pk) 20%,transparent);border-radius:9px;width:100%;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pk);width:0;transition:width .3s}
+</style>
+<header class="top">
+<h1>Найди <span>Ваню</span></h1>
+<div class="score" id="score">0<small> / 41</small></div>
+<label class="who">Игрок <input id="name" maxlength="24" placeholder="Напиши своё имя" autocomplete="off"></label>
+<div class="bar"><i id="bar"></i></div>
+</header>
+<style>
+.help{padding:12px max(4vw,14px) 0;color:var(--mut);margin:0;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;padding:14px max(4vw,14px) 30px}
+.c{position:relative;aspect-ratio:3/4.2;border:0;padding:0;background:none;cursor:pointer;perspective:800px;border-radius:12px}
+.c:focus-visible{outline:3px solid var(--yl);outline-offset:3px}
+.in{position:absolute;inset:0;transition:transform .45s cubic-bezier(.3,1.4,.5,1);transform-style:preserve-3d}
+.c.on .in{transform:rotateY(180deg)}
+.f,.b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 2px 0 color-mix(in srgb,var(--ink) 12%,transparent)}
+.f{padding:5px 5px 22px}
+.f img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
+.f b{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:13px;color:var(--mut);font-weight:600}
+.b{transform:rotateY(180deg);background:var(--pk);color:#fff;display:grid;place-items:center;text-align:center;padding:6px}
+.b img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;filter:grayscale(1)}
+.b span{position:relative;font:800 20px/1.1 "Rubik",sans-serif}
+.b span em{display:block;font:600 13px "Rubik";font-style:normal;opacity:.9;margin-top:4px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;padding:0 max(4vw,14px) 40px}
+button.btn{min-height:48px;padding:0 20px;border-radius:999px;border:0;font:800 16px "Rubik",sans-serif;cursor:pointer;background:var(--yl);color:#1d1424}
+button.ghost{background:transparent;color:var(--mut);border:2px solid color-mix(in srgb,var(--mut) 40%,transparent);font-weight:600}
+</style>
+<style>
+.intro{margin:16px max(4vw,14px) 4px;background:var(--card);border-radius:20px;padding:18px 18px 16px;border:2px solid color-mix(in srgb,var(--pk) 35%,transparent)}
+.intro h2{font:800 22px/1.15 "Rubik",sans-serif;margin:0 0 4px}
+.intro .sub{margin:0 0 14px;color:var(--mut);font-size:15px}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.steps li{display:flex;gap:12px;align-items:flex-start;background:var(--bg);border-radius:14px;padding:12px}
+.steps b{flex:none;width:34px;height:34px;border-radius:50%;background:var(--pk);color:#fff;display:grid;place-items:center;font:800 17px "Rubik",sans-serif}
+.steps span{font-size:15px;line-height:1.35}
+.steps strong{display:block;font-size:16px;margin-bottom:2px}
+.prize{margin:12px 0 0;display:flex;gap:10px;align-items:center;background:var(--yl);color:#1d1424;border-radius:14px;padding:10px 14px;font-weight:600;font-size:15px}
+.prize i{font-style:normal;font:800 22px "Rubik"}
+.intro.mini{padding:10px 14px}
+.intro.mini .body{display:none}
+.tog{background:none;border:0;color:var(--pk);font:600 15px "Rubik",sans-serif;cursor:pointer;padding:6px 0;min-height:36px}
+.intro:not(.mini) .tog{display:none}
+</style>
+<section class="intro" id="intro">
+<button class="tog" id="tog">Как играть?</button>
+<div class="body">
+<h2>Охота на Ваню</h2>
+<p class="sub">По всему дому спрятана 41 фотография именинника. Найди как можно больше, пока не кончился вечер.</p>
+<ol class="steps">
+<li><b>1</b><span><strong>Напиши имя</strong>В поле сверху — чтобы было видно, кто победил.</span></li>
+<li><b>2</b><span><strong>Ищи фото</strong>Под столами, за шторами, в ванной. На каждом фото написано слово.</span></li>
+<li><b>3</b><span><strong>Отметь находку</strong>Нажми на это фото в списке ниже и введи слово — карточка перевернётся.</span></li>
+</ol>
+<p class="prize"><i>★</i>В конце нажми «Показать результат». Кто нашёл больше всех — получает приз.</p>
+</div>
+</section>
+<main class="grid" id="grid"></main>
+<div class="acts">
+<button class="btn" id="fin">Показать результат</button>
+<button class="btn ghost" id="reset">Начать заново</button>
+</div>
+<style>
+.ov{position:fixed;inset:0;z-index:10;background:var(--pk);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:6px}
+.ov.show{display:flex}
+.ov .nm{font:800 clamp(28px,8vw,60px)/1.05 "Rubik",sans-serif;text-wrap:balance}
+.ov .big{font:800 clamp(110px,38vw,260px)/.9 "Rubik",sans-serif;color:var(--yl)}
+.ov p{margin:0;font-size:18px;font-weight:600}
+.ov .btn{margin-top:20px}
+.dlg{position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.55);display:none;place-items:center;padding:20px}
+.dlg.show{display:grid}
+.dlg div{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;max-width:340px;text-align:center}
+.dlg p{margin:0 0 16px;font-weight:600}
+.shake{animation:sh .35s}@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.dlg .row{display:flex;gap:10px;justify-content:center}
+</style>
+<div class="ov" id="ov">
+<div class="nm" id="ovName"></div>
+<p>нашёл фото</p>
+<div class="big" id="ovNum">0</div>
+<p id="ovOf">из 41</p>
+<button class="btn" id="back">Вернуться к поиску</button>
+</div>
+<div class="dlg" id="ask"><div><img id="askImg" alt="" style="width:120px;aspect-ratio:3/4.2;object-fit:cover;border-radius:10px;margin:0 auto 10px;display:block"><p id="askT">Фото №1: какое слово на нём?</p>
+<form id="askF"><input id="askIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Слово с фото" style="width:100%;min-height:48px;font:600 18px Rubik,sans-serif;padding:0 12px;border-radius:12px;border:2px solid var(--pk);background:var(--bg);color:var(--ink);margin-bottom:8px">
+<p id="askE" style="color:var(--pk);min-height:1.4em;margin:0 0 8px;font-size:15px"></p>
+<div class="row"><button class="btn" type="submit">Проверить</button><button class="btn ghost" type="button" id="askX">Отмена</button></div></form></div></div>
+<div class="dlg" id="dlg"><div><p>Стереть все отметки и начать заново?</p><div class="row"><button class="btn" id="yes">Стереть</button><button class="btn ghost" id="no">Отмена</button></div></div></div>
+<script>
+{
+const N=41,KEY='vanya-hunt-v1';
+const $=id=>document.getElementById(id);
+const nums=Array.from({length:N},(_,i)=>String(i+1).padStart(2,'0'));
+let st={name:'',found:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.found))st=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const word=n=>{const a=n%10,b=n%100;return(a===1&&b!==11)?'фото':'фото'};
+$('grid').innerHTML=nums.map((n,i)=>`<button class="c" data-i="${i}" aria-pressed="false" aria-label="Фото ${i+1}"><span class="in"><span class="f"><img src="img/${n}.jpg" alt="" loading="lazy"><b>№${i+1}</b></span><span class="b"><img src="img/${n}.jpg" alt="" loading="lazy"><span>Нашёл!<em>№${i+1}</em></span></span></span></button>`).join('');
+const cards=[...document.querySelectorAll('.c')];
+function render(){
+  cards.forEach((c,i)=>{const on=st.found.includes(i);c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)});
+  const k=st.found.length;
+  $('score').firstChild.nodeValue=k;
+  $('bar').style.width=(k/N*100)+'%';
+  if(k>0&&!introOpen)$('intro').classList.add('mini');
+}
+$('name').value=st.name||'';
+$('name').addEventListener('input',e=>{st.name=e.target.value;save()});
+const HS=[3083289620, 2253646679, 1311727911, 1311076734, 1903753618, 4169549236, 2987911420, 1370584189, 1706842327, 4148765312, 1388245352, 987257678, 909389410, 157697206, 2532146779, 3991599745, 3999673589, 1089995177, 107937296, 1073788459, 2855057038, 668207805, 1835369420, 1353597525, 910204072, 3490537877, 2418491201, 2750495394, 1520945372, 3356848088, 3388039017, 2370892566, 1305318061, 1599015276, 4173156974, 139431526, 293157923, 360039750, 3012785894, 2799219398, 904080710];
+const norm=w=>w.trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,'');
+const hash=(w,i)=>{let x=5381;for(const ch of (i+':'+norm(w)))x=(Math.imul(x,33)^ch.charCodeAt(0))>>>0;return x};
+let cur=-1,introOpen=false;
+$('tog').addEventListener('click',()=>{introOpen=true;$('intro').classList.remove('mini')});
+$('grid').addEventListener('click',e=>{
+  const c=e.target.closest('.c');if(!c)return;
+  const i=+c.dataset.i;if(st.found.includes(i))return;
+  cur=i;$('askImg').src='img/'+nums[i]+'.jpg';$('askT').textContent='Фото №'+(i+1)+': какое слово на нём?';
+  $('askIn').value='';$('askE').textContent='';$('ask').classList.add('show');setTimeout(()=>$('askIn').focus(),50);
+});
+$('askF').addEventListener('submit',e=>{
+  e.preventDefault();if(cur<0)return;
+  if(hash($('askIn').value,cur)===HS[cur]){
+    st.found.push(cur);save();render();$('ask').classList.remove('show');
+    if(navigator.vibrate)try{navigator.vibrate(40)}catch(_){}
+  }else{
+    $('askE').textContent='Не то слово. Посмотри на фото ещё раз.';
+    const b=$('ask').firstElementChild;b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');
+  }
+});
+$('askX').addEventListener('click',()=>$('ask').classList.remove('show'));
+$('fin').addEventListener('click',()=>{
+  $('ovName').textContent=st.name.trim()||'Игрок без имени';
+  $('ovNum').textContent=st.found.length;
+  $('ovOf').textContent='из '+N;
+  $('ov').classList.add('show');
+});
+$('back').addEventListener('click',()=>$('ov').classList.remove('show'));
+$('reset').addEventListener('click',()=>$('dlg').classList.add('show'));
+$('no').addEventListener('click',()=>$('dlg').classList.remove('show'));
+$('yes').addEventListener('click',()=>{st.found=[];save();render();$('dlg').classList.remove('show')});
+render();
+}
+</script>
+</body>
+</html>
